@@ -47,6 +47,7 @@ const mapFilaAdicional = (a, usuario_id) => {
     um: a.um != null ? String(a.um).trim() || null : null,
     ancho: a.ancho != null && a.ancho !== '' ? Number(a.ancho) : null,
     alto: a.alto != null && a.alto !== '' ? Number(a.alto) : null,
+    fondo: a.fondo != null && a.fondo !== '' ? Number(a.fondo) : null,
     acta_medida_no:
       a.acta_medida_no != null ? String(a.acta_medida_no).trim() || null : null,
     orden_no: a.orden_no != null ? String(a.orden_no).trim() || null : null,
@@ -101,9 +102,9 @@ const reemplazarAdicionalesUsuario = async (usuario_id, adicionales) => {
         `INSERT INTO ejecucion_corte_adicional (
           id_ejecucion, id_order_work, usuario_id, empresa_id, tipo_actividad,
           item, contrato_no, tipo_vinculo, proyecto, descripcion,
-          cantidad, um, ancho, alto, acta_medida_no, orden_no, plano_no, observaciones,
+          cantidad, um, ancho, alto, fondo, acta_medida_no, orden_no, plano_no, observaciones,
           adc_estado, adc_fecha_finalizado
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           null,
           a.id_order_work,
@@ -119,6 +120,7 @@ const reemplazarAdicionalesUsuario = async (usuario_id, adicionales) => {
           a.um,
           a.ancho,
           a.alto,
+          a.fondo,
           a.acta_medida_no,
           a.orden_no,
           a.plano_no,
@@ -150,11 +152,19 @@ const guardarAdicionalesOt = async (req, res) => {
     const body = req.body || {};
     const adicionales = body.actividades_adicionales;
     const usuario_id = toInt(req.user?.id_usuario);
+    const idPerfil = toInt(req.user?.id_perfil);
 
     if (!usuario_id) {
       return res.status(401).json({
         Codigo: 0,
         Mensaje: 'Usuario no autenticado.',
+      });
+    }
+
+    if (idPerfil === 10) {
+      return res.status(403).json({
+        Codigo: 0,
+        Mensaje: 'Contabilidad no puede guardar actividades adicionales.',
       });
     }
 
@@ -233,6 +243,15 @@ const finalizarEjecucionCortes = async (req, res) => {
     const encargado_id =
       toInt(body.encargado_id) || toInt(req.user?.id_usuario) || null;
     const usuario_id = toInt(req.user?.id_usuario);
+    const idPerfil = toInt(req.user?.id_perfil);
+
+    // Contabilidad (10): puede ver OT en Nuevo, no finalizar.
+    if (idPerfil === 10) {
+      return res.status(403).json({
+        Codigo: 0,
+        Mensaje: 'Contabilidad no puede finalizar ejecuciones de corte.',
+      });
+    }
 
     if (!id_order_work) {
       return res
@@ -338,7 +357,8 @@ const consultItemsCompletados = async (req, res) => {
   try {
     const idPerfil = toInt(req.user?.id_perfil);
     const idUsuario = toInt(req.user?.id_usuario);
-    const veTodas = idPerfil === 1 || idPerfil === 2;
+    // Admin(1) · Supervisor(2) · Residente(4) · Contabilidad(10) — alineado a consult EC
+    const veTodas = [1, 2, 4, 10].includes(idPerfil);
 
     let encargado_id = toInt(req.query.encargado_id);
     if (!veTodas) {
